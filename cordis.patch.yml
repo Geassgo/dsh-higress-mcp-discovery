@@ -1,0 +1,72 @@
+# dsh-higress-mcp-discovery — DSH profile patch sample.
+#
+# Copy the `- insert:` block below into your profile patch file:
+#   $DSH_HOME/profiles/<profile>/cordis.patch.yml   (Linux: ~/.dsh/profiles/<profile>/...)
+# DSH hot-reloads the patch on save.
+#
+# Prerequisite (the package must be installed into the same profile first):
+#   dsh plugin --profile <profile> add dsh-higress-mcp-discovery
+#   # or a local checkout / tgz:
+#   dsh plugin --profile <profile> add /path/to/dsh-higress-mcp-discovery
+#   dsh plugin --profile <profile> add ./dsh-higress-mcp-discovery-0.1.0.tgz
+
+- insert:
+    - id: higress-mcp-discovery
+      name: 'dsh-higress-mcp-discovery'
+      config:
+        # --- Higress console (management plane) ---
+        consoleUrl: http://<higress-console-host>:8080
+        username: admin
+        # Prefer an environment expression over committing the password:
+        #   password: !!js process.env.HIGRESS_PASSWORD
+        password: CHANGE_ME
+        authMode: auto                 # auto | session | basic
+
+        # --- Higress gateway (data plane) ---
+        # Empty => derived from consoleUrl as <protocol>//<console-hostname> (port 80/443).
+        # Set it explicitly when the gateway listens on another host/port:
+        # gatewayUrl: http://<higress-gateway-host>
+
+        # Stock Higress 2.2.6+ Streamable HTTP endpoint = <gatewayUrl>/mcp-servers/<name>
+        # (no suffix). Only set pathSuffix when your routes carry an extra segment, e.g. '/mcp'.
+        pathPrefix: /mcp-servers
+        pathSuffix: ''
+        # useDirectRoutePath: false    # opt-in: use directRouteConfig.path as the PUBLIC suffix
+
+        # --- discovery loop ---
+        pollIntervalSec: 30
+        # includeTypes: [OPEN_API, DATABASE, DIRECT_ROUTE]
+        # includeNames: []             # allow-list (empty = all)
+        # excludeNames: []
+        removeOrphans: true
+
+        # --- DSH-side identity ---
+        serverNamePrefix: ''           # e.g. 'hg-' -> tools appear as mcp__hg-<name>__*
+
+        # --- extra headers for every MCP endpoint (e.g. Higress consumer-key auth) ---
+        # headers:
+        #   Authorization: Bearer <consumer-key>
+
+        # --- per-server overrides ---
+        # serverOverrides:
+        #   postgres:
+        #     serverName: pg
+        #     url: http://<higress-gateway-host>/mcp-servers/postgres
+        #     headers:
+        #       Authorization: Bearer <consumer-key>
+        #   noisy-server:
+        #     disabled: true
+
+        # --- retry / health supervision ---
+        retryInitialDelayMs: 5000
+        retryMaxDelayMs: 300000
+        healthCheckSec: 60             # 0 disables the proactive probe
+        healthFailuresBeforeRestart: 3
+        # reconnect:                   # passed through to @deepseek-ai/dsh-mcp-client
+        #   enabled: true
+        #   initialDelayMs: 500
+        #   maxDelayMs: 30000
+        #   maxAttempts: 10
+
+        # --- escape hatch when auto-resolution of the built-in MCP client fails ---
+        # mcpClientPath: /root/.dsh/profiles/web/node_modules/@deepseek-ai/dsh-mcp-client

@@ -1,0 +1,50 @@
+{
+  "name": "dsh-higress-mcp-discovery",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness (DSH) plugin: discover MCP servers managed by Higress (2.2.6+) and automatically register them in DSH via @deepseek-ai/dsh-mcp-client, with diff reconciliation, health probes and restart/reconnect.",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "lib/",
+    "cordis.patch.yml"
+  ],
+  "scripts": {
+    "test": "node test/smoke.mjs",
+    "check": "node --check index.js && node --check lib/config.js && node --check lib/higress-client.js && node --check lib/sync-manager.js && node --check lib/mcp-client-resolver.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-mcp-client": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-mcp-client": {
+      "optional": true
+    }
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "cordis",
+    "higress",
+    "mcp",
+    "model-context-protocol",
+    "service-discovery"
+  ],
+  "author": "lengpucheng <lpc@hll520.cn>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Geassgo/dsh-higress-mcp-discovery.git"
+  },
+  "homepage": "https://github.com/Geassgo/dsh-higress-mcp-discovery#readme",
+  "bugs": {
+    "url": "https://github.com/Geassgo/dsh-higress-mcp-discovery/issues"
+  }
+}
