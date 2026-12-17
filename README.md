@@ -36,6 +36,7 @@
 - **运维斜杠命令**：可选注册 `/higress-mcp status|sync|reload [name]`；在未启用命令服务的 DSH 部署中自动跳过，不影响后台同步主流程。
 - **灵活的筛选与覆盖**：支持服务名前缀、类型过滤、白/黑名单，以及按服务覆盖 URL、请求头、DSH 服务名或单独禁用。
 - **干净的生命周期**：插件热更新或卸载时自动停止定时器、注销斜杠命令并回收全部 MCP 子实例，不残留工具、命令或句柄。
+- **标准 DSH 组合包**：声明 `dsh.bundle.patch`，可由 Web 插件管理器或 `dsh plugin add` 直接安装并自动挂载；未配置时以“待配置”状态加载，`/higress-mcp status` 直接返回配置模板。
 
 ## 工作原理
 
@@ -90,12 +91,19 @@
 
 插件按 DSH **profile** 安装（如 `web`、`tui`、`desktop` 或自定义 profile）。
 
-### 方式一：tgz 安装包
+### 方式一：Web 插件管理器 / tgz 安装包（推荐）
+
+本包是标准 DSH **组合包（bundle）**：`package.json` 中声明了 `dsh.bundle.patch`，插件管理器安装后会自动把本包加入 profile 的 `dsh.profile.bundles` 并合并插件行，无需手工复制 `insert`。
+
+- **Web UI**：打开 DSH 的「插件 / Plugins」页面，选择从本地安装（Add from file / 安装本地包），选中 `dsh-higress-mcp-discovery-0.1.1.tgz`。
+- **命令行**：在本仓库目录执行
 
 ```bash
 npm pack
-dsh plugin --profile web add ./dsh-higress-mcp-discovery-0.1.0.tgz
+dsh plugin --profile web add ./dsh-higress-mcp-discovery-0.1.1.tgz
 ```
+
+> 若安装时提示「这个包没有声明组合包 / This package declares no bundle」，说明使用的是 0.1.0 旧包（缺少 `dsh.bundle` 声明），请改用 0.1.1 及以上版本重新安装；失败的安装会由插件管理器自动回滚 profile 的 `package.json` 与 lockfile。
 
 ### 方式二：本地目录（适合开发与热更新）
 
@@ -112,34 +120,36 @@ dsh plugin --profile web add /path/to/dsh-higress-mcp-discovery
 dsh plugin --profile web add Geassgo/dsh-higress-mcp-discovery
 ```
 
-`dsh plugin add` 底层等价于在 profile 目录执行包管理器安装。若所用 DSH 版本未提供 `dsh plugin` 子命令，可直接在 profile 目录（Linux/macOS：`~/.dsh/profiles/<profile>/`；Windows：`%USERPROFILE%\.dsh\profiles\<profile>\`）执行等价命令，例如 `pnpm add ./dsh-higress-mcp-discovery-0.1.0.tgz`。
+`dsh plugin add` 底层等价于在 profile 目录执行包管理器安装。若所用 DSH 版本未提供 `dsh plugin` 子命令，可直接在 profile 目录（Linux/macOS：`~/.dsh/profiles/<profile>/`；Windows：`%USERPROFILE%\.dsh\profiles\<profile>\`）执行等价命令，例如 `pnpm add ./dsh-higress-mcp-discovery-0.1.1.tgz`。
 
-安装完成后，还需要在该 profile 的 `cordis.patch.yml` 中追加挂载配置，详见[快速开始](#快速开始)。
+安装完成后插件会先以「待配置」状态加载；还需在该 profile 的 `cordis.patch.yml` 中追加同 id 的配置覆盖项（bundle 已负责 `insert`，不需要再手写插入条目），详见[快速开始](#快速开始)。
 
 ## 快速开始
 
-1. 编辑 profile 目录下的 `cordis.patch.yml`，在顶层 YAML **数组**中追加一个 `insert` 条目（文件已有内容时，将其作为新的数组项追加，不要新建第二个顶层文档）：
+bundle 安装已经自动完成插件行的 `insert`，因此**不要再手工添加 `- insert:`**（否则会出现同 id 重复行）。环境相关配置通过 profile 自己的补丁文件以「同 id 覆盖项」提供。
+
+1. 编辑 profile 目录下的 `cordis.patch.yml`（它与包内 [`cordis.patch.yml`](./cordis.patch.yml) 是两个不同文件：后者是 bundle 层，随包安装），在顶层 YAML **数组**中追加一个仅含 `id` 与 `config` 的覆盖项（文件已有内容时作为新数组项追加，不要新建第二个顶层文档）。注意 profile 补丁对同一插件行的 `config` 是**整体替换**而非深度合并，因此必填字段需一次写全：
 
    ```yaml
-   - insert:
-       - id: higress-mcp-discovery
-         name: 'dsh-higress-mcp-discovery'
-         config:
-           consoleUrl: http://<higress-console-host>:8080
-           username: admin
-           password: CHANGE_ME
-           # 控制台与网关端口通常不同，建议显式指定数据面地址：
-           gatewayUrl: http://<higress-gateway-host>
+   - id: higress-mcp-discovery
+     config:
+       consoleUrl: http://<higress-console-host>:8080
+       username: admin
+       password: CHANGE_ME
+       # 控制台与网关端口通常不同，建议显式指定数据面地址：
+       gatewayUrl: http://<higress-gateway-host>
    ```
 
-2. 保存后 DSH 通常会热加载 patch；若未生效，重启对应 profile（例如重新运行 `dsh web`）。
+   > 若你不是通过 bundle / 插件管理器安装，而是手工维护自定义 loader 的补丁，才需要使用 `- insert:` 形式；完整带注释的插入模板见包内 [`cordis.patch.yml`](./cordis.patch.yml) 顶部说明。
+
+2. 保存后 DSH 通常会热加载 patch；若未生效，重启对应 profile（例如重新运行 `dsh web`）。未配置或配置有误时，执行 `/higress-mcp status` 会直接显示错误原因与上述 YAML 模板，插件本身不会加载失败。
 3. 在 DSH 对话中执行 `/higress-mcp status`，或查看 DSH 日志。出现类似输出即表示注册成功：
 
    ```text
    [higress-mcp-discovery] registered "user" (OPEN_API) -> http://<gateway>/mcp-servers/user; tools appear as mcp__user__*
    ```
 
-完整带注释的配置示例见 [`cordis.patch.yml`](./cordis.patch.yml)。
+全部配置项、默认值与字段说明见下方[配置说明](#配置说明)；bundle 补丁层（`- insert:`）的完整注释见 [`cordis.patch.yml`](./cordis.patch.yml)。
 
 建议通过 DSH patch 加载器的 `!!js` 表达式从环境变量注入密码，避免明文落盘：
 
@@ -241,7 +251,8 @@ http(s)://<gateway-host>/mcp-servers/<mcp-server-name>
 
 | 现象 | 排查与处理 |
 |---|---|
-| 加载即报 `config "consoleUrl" must be a non-empty string` | patch 未生效或缩进/层级有误：确认 `config:` 与 `name:` 同级，且 `- insert:` 是顶层数组项；修改后重启 profile |
+| 安装时提示「这个包没有声明组合包 / This package declares no bundle，cannot be managed as a plugin」 | 0.1.0 及更早的包缺少 `package.json` 的 `dsh.bundle.patch` 清单，插件管理器只把它当普通依赖；请改用 ≥ 0.1.1 的 tgz / 包重新「从本地安装」。失败的安装会自动回滚 profile 的 `package.json` 与 lockfile，不会留下半装状态 |
+| `/higress-mcp status` 提示尚未配置，或报 `config "consoleUrl" must be a non-empty string` | bundle 只负责插入插件行，配置需在 profile 的 `cordis.patch.yml` 中以 `- id: higress-mcp-discovery` + `config:` 覆盖项提供（**不是**再写一个 `- insert:`）；确认 `config:` 与 `id:` 同级、覆盖项为顶层数组元素，且 `config` 已写全必填字段（整体替换）；修改后等待热加载或重启 profile |
 | `Cannot reach Higress console` / 请求超时 | 检查 DSH 机器到 `consoleUrl` 的网络、端口与防火墙，必要时调大 `requestTimeoutMs`；可先在 DSH 机器上访问 `<consoleUrl>/system/info` 验证连通性 |
 | `Higress rejected the credentials` | 核对账号密码；或控制台未启用 Basic 回退且 `/session/login` 不可用，可尝试 `authMode: session` 单独验证登录 |
 | 服务 `failed` 且 MCP 端点返回 404 | 标准 Higress 端点为 `/mcp-servers/<name>`（无 `/mcp` 后缀）。移除多余的 `pathSuffix`，或用 `serverOverrides.<name>.url` 手写网关实际暴露的地址 |
@@ -277,7 +288,7 @@ dsh-higress-mcp-discovery/
 │   └── sync-manager.js          # 轮询 diff、Fiber 拉起/回收、退避重试、健康探测与重启、状态渲染
 ├── test/
 │   └── smoke.mjs                # 零依赖本地冒烟测试（mock 控制台 + mock MCP 客户端）
-├── cordis.patch.yml             # 可复制进 profile 的带注释配置示例（同时打入 tgz）
+├── cordis.patch.yml             # DSH bundle 补丁层（dsh.bundle.patch 指向它：插入插件行，顶部含 profile 覆盖配置说明）
 ├── LICENSE                      # MIT 许可证全文
 ├── package.json
 └── README.md
@@ -288,7 +299,7 @@ dsh-higress-mcp-discovery/
 - **DSH 版本**：仅使用 `ctx.plugin`、`ctx.effect`、`ctx.get`、`ctx.tools` 等公共 Cordis/DSH API；不导出 Schemastery `Config`，配置在 `lib/config.js` 手工校验，以同时兼容 DSH 0.2.x 与 0.3.x。命令服务、日志器形态差异均做了可选兼容。
 - **MCP 传输**：仅支持 Streamable HTTP，不支持 SSE 直连与 `stdio` 服务；Higress 已对纳管的各类 MCP 服务提供 HTTP 桥接端点。
 - **MCP 客户端定位**：运行时按 profile 目录、pnpm store、`DSH_HOME`、CLI 安装目录等多个锚点解析 `@deepseek-ai/dsh-mcp-client`，必要时通过 `mcpClientPath` 显式指定。
-- **分发形态**：当前以「profile 安装依赖包 + 在 `cordis.patch.yml` 追加 `insert` 条目」方式挂载；包内未包含 DSH Web 插件市场使用的 `dsh.bundle.patch` 清单与首次配置引导。
+- **分发形态**：标准 DSH 组合包——`package.json` 声明 `dsh.bundle.patch: ./cordis.patch.yml`，可由 Web 插件管理器或 `dsh plugin add` 直接安装，安装后自动加入 profile 的 `dsh.profile.bundles` 并插入插件行；环境相关配置通过 profile `cordis.patch.yml` 的同 id `config` 覆盖项提供（整体替换）。当前未导出 Schemastery `Config`，因此插件页暂不提供图形化配置表单，需编辑 YAML 或使用 `!!js` 环境变量表达式。
 - **上游 API**：适配 Higress 2.2.6 的控制台接口与 `/mcp-servers/**` 路由；若后续 Higress 版本调整分页默认值、响应包装、类型枚举或路由前缀，需要相应回归。
 
 ## 许可证

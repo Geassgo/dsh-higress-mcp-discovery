@@ -5,7 +5,7 @@
 
 import http from 'node:http';
 import assert from 'node:assert/strict';
-import { normalizeConfig, deriveServerTarget, isSelected } from '../lib/config.js';
+import { normalizeConfig, resolvePluginConfig, deriveServerTarget, isSelected } from '../lib/config.js';
 import { HigressConsoleClient } from '../lib/higress-client.js';
 import { SyncManager, probeMcpEndpoint } from '../lib/sync-manager.js';
 
@@ -65,6 +65,19 @@ assert.equal(
   deriveServerTarget(normalizeConfig({ ...cfg, useDirectRoutePath: true }), mcpServers[1]).url,
   'http://127.0.0.1/mcp-servers/postgres/mcp',
 );
+
+// Bundle installs boot without any config: resolvePluginConfig must not throw
+// and must expose the validation reason so the entry can render guidance.
+const missingResolved = resolvePluginConfig(undefined);
+assert.equal(missingResolved.status, 'invalid');
+assert.match(missingResolved.error.message, /config must be a mapping/);
+const emptyResolved = resolvePluginConfig({});
+assert.equal(emptyResolved.status, 'invalid');
+assert.match(emptyResolved.error.message, /consoleUrl/);
+const readyResolved = resolvePluginConfig({ consoleUrl, username: 'higress', password: 'TEST@2025' });
+assert.equal(readyResolved.status, 'ready');
+assert.equal(readyResolved.cfg.consoleUrl, consoleUrl);
+assert.equal(readyResolved.cfg.gatewayUrl, 'http://127.0.0.1');
 
 const client = new HigressConsoleClient(cfg, logger);
 assert.deepEqual(await client.listMcpServers(), mcpServers);

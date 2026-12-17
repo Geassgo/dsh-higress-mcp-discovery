@@ -1,72 +1,47 @@
-# dsh-higress-mcp-discovery — DSH profile patch sample.
+# =============================================================================
+# dsh-higress-mcp-discovery — DSH 组合包（bundle）补丁层
+# =============================================================================
 #
-# Copy the `- insert:` block below into your profile patch file:
-#   $DSH_HOME/profiles/<profile>/cordis.patch.yml   (Linux: ~/.dsh/profiles/<profile>/...)
-# DSH hot-reloads the patch on save.
+# 本文件由 package.json 中的 "dsh.bundle.patch": "./cordis.patch.yml" 声明为
+# DSH bundle patch。通过 `dsh plugin add` 或 Web 插件管理器安装本包后，DSH 会：
+#   1. 把本包加入当前 profile 的 dsh.profile.bundles；
+#   2. 自动将下面的 `- insert:` 行合并进加载树，无需手工复制 insert。
 #
-# Prerequisite (the package must be installed into the same profile first):
-#   dsh plugin --profile <profile> add dsh-higress-mcp-discovery
-#   # or a local checkout / tgz:
-#   dsh plugin --profile <profile> add /path/to/dsh-higress-mcp-discovery
-#   dsh plugin --profile <profile> add ./dsh-higress-mcp-discovery-0.1.0.tgz
+# 这里只负责插入插件行（id + 模块名），【故意不包含任何环境相关配置】。
+# 因此全新安装后，插件会以“待配置（inactive until configured）”状态加载，
+# 不会因为占位地址/口令让整个 Cordis fiber 在注册斜杠命令之前崩溃。
+#
+# -----------------------------------------------------------------------------
+# 配置方法（重要：在 profile 的用户补丁里写“同 id 覆盖项”，不要再写 insert）
+# -----------------------------------------------------------------------------
+# 编辑当前 profile 的用户补丁文件（与本 bundle 内的 cordis.patch.yml 不是同一个）：
+#   <DSH_HOME>/profiles/<profile>/cordis.patch.yml
+#   Windows: %USERPROFILE%\.dsh\profiles\<profile>\cordis.patch.yml
+#
+# 在其顶层 YAML 数组中追加一个仅含 id 与 config 的覆盖项。profile 补丁在所有
+# bundle 层之后应用；对同一插件行，config 是【整体替换】而非深度合并，所以必填
+# 字段必须一次写全：
+#
+#   - id: higress-mcp-discovery
+#     config:
+#       consoleUrl: http://<higress-console-host>:8080   # Higress 控制台（管理面）
+#       username: admin
+#       password: CHANGE_ME
+#       gatewayUrl: http://<higress-gateway-host>       # 网关主机/端口与控制台不同时必填
+#
+# 密码推荐用 !!js 表达式从环境变量注入，避免明文落盘：
+#       password: !!js process.env.HIGRESS_PASSWORD
+#
+# 保存后，启用 patch HMR 的 DSH 会自动热加载；否则重启该 profile（如 dsh web）。
+# 然后在对话中执行 /higress-mcp status 查看同步状态与诊断信息。
+#
+# 全部配置项、默认值与完整示例见 README「配置说明」：
+#   https://github.com/Geassgo/dsh-higress-mcp-discovery#配置说明
+#
+# 若你不走 bundle 安装（例如把本仓库作为普通依赖手工挂到自定义 loader），
+# 也可以把下面整个 `- insert:` 块复制进自己的补丁文件，并在其 config: 下补齐配置。
+# =============================================================================
 
 - insert:
     - id: higress-mcp-discovery
       name: 'dsh-higress-mcp-discovery'
-      config:
-        # --- Higress console (management plane) ---
-        consoleUrl: http://<higress-console-host>:8080
-        username: admin
-        # Prefer an environment expression over committing the password:
-        #   password: !!js process.env.HIGRESS_PASSWORD
-        password: CHANGE_ME
-        authMode: auto                 # auto | session | basic
-
-        # --- Higress gateway (data plane) ---
-        # Empty => derived from consoleUrl as <protocol>//<console-hostname> (port 80/443).
-        # Set it explicitly when the gateway listens on another host/port:
-        # gatewayUrl: http://<higress-gateway-host>
-
-        # Stock Higress 2.2.6+ Streamable HTTP endpoint = <gatewayUrl>/mcp-servers/<name>
-        # (no suffix). Only set pathSuffix when your routes carry an extra segment, e.g. '/mcp'.
-        pathPrefix: /mcp-servers
-        pathSuffix: ''
-        # useDirectRoutePath: false    # opt-in: use directRouteConfig.path as the PUBLIC suffix
-
-        # --- discovery loop ---
-        pollIntervalSec: 30
-        # includeTypes: [OPEN_API, DATABASE, DIRECT_ROUTE]
-        # includeNames: []             # allow-list (empty = all)
-        # excludeNames: []
-        removeOrphans: true
-
-        # --- DSH-side identity ---
-        serverNamePrefix: ''           # e.g. 'hg-' -> tools appear as mcp__hg-<name>__*
-
-        # --- extra headers for every MCP endpoint (e.g. Higress consumer-key auth) ---
-        # headers:
-        #   Authorization: Bearer <consumer-key>
-
-        # --- per-server overrides ---
-        # serverOverrides:
-        #   postgres:
-        #     serverName: pg
-        #     url: http://<higress-gateway-host>/mcp-servers/postgres
-        #     headers:
-        #       Authorization: Bearer <consumer-key>
-        #   noisy-server:
-        #     disabled: true
-
-        # --- retry / health supervision ---
-        retryInitialDelayMs: 5000
-        retryMaxDelayMs: 300000
-        healthCheckSec: 60             # 0 disables the proactive probe
-        healthFailuresBeforeRestart: 3
-        # reconnect:                   # passed through to @deepseek-ai/dsh-mcp-client
-        #   enabled: true
-        #   initialDelayMs: 500
-        #   maxDelayMs: 30000
-        #   maxAttempts: 10
-
-        # --- escape hatch when auto-resolution of the built-in MCP client fails ---
-        # mcpClientPath: /root/.dsh/profiles/web/node_modules/@deepseek-ai/dsh-mcp-client

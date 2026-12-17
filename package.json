@@ -1,11 +1,18 @@
 {
   "name": "dsh-higress-mcp-discovery",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DeepSeek Harness (DSH) plugin: discover MCP servers managed by Higress (2.2.6+) and automatically register them in DSH via @deepseek-ai/dsh-mcp-client, with diff reconciliation, health probes and restart/reconnect.",
   "type": "module",
   "main": "index.js",
   "exports": {
-    ".": "./index.js"
+    ".": "./index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
   },
   "files": [
     "index.js",

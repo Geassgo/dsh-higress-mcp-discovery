@@ -13,7 +13,7 @@
 // intentionally omitted so the plugin loads on both 0.2.2-rc.5 (Schemastery
 // validation) and 0.3.0-rc.1; config is normalized in lib/config.js instead.
 
-import { normalizeConfig } from './lib/config.js';
+import { CONFIG_SETUP_GUIDANCE, resolvePluginConfig } from './lib/config.js';
 import { HigressConsoleClient } from './lib/higress-client.js';
 import { loadMcpClientPlugin } from './lib/mcp-client-resolver.js';
 import { SyncManager } from './lib/sync-manager.js';
@@ -30,23 +30,35 @@ function resolveLogger(ctx) {
 }
 
 export function apply(ctx, rawConfig) {
-  const cfg = normalizeConfig(rawConfig);
   const logger = resolveLogger(ctx);
-  const client = new HigressConsoleClient(cfg, logger);
+  // A bundle install inserts this row without environment-specific config, so
+  // boot into a "not configured" state (and keep the slash command available to
+  // show guidance) instead of letting the Cordis fiber fail before registration.
+  const resolved = resolvePluginConfig(rawConfig);
+  const ready = resolved.status === 'ready';
+  const cfg = ready ? resolved.cfg : null;
   let manager = null;
 
-  // Own the whole loop as one effect: on plugin unload (HMR / profile change)
-  // Cordis runs the returned disposer, which clears timers and tears down
-  // every child MCP client fiber.
-  ctx.effect(
-    async () => {
-      const mcpPlugin = await loadMcpClientPlugin(cfg.mcpClientPath);
-      manager = new SyncManager({ ctx, cfg, client, mcpPlugin, logger });
-      await manager.start();
-      return () => manager.stop();
-    },
-    'higress-mcp-discovery loop',
-  );
+  if (ready) {
+    const client = new HigressConsoleClient(cfg, logger);
+
+    // Own the whole loop as one effect: on plugin unload (HMR / profile change)
+    // Cordis runs the returned disposer, which clears timers and tears down
+    // every child MCP client fiber.
+    ctx.effect(
+      async () => {
+        const mcpPlugin = await loadMcpClientPlugin(cfg.mcpClientPath);
+        manager = new SyncManager({ ctx, cfg, client, mcpPlugin, logger });
+        await manager.start();
+        return () => manager.stop();
+      },
+      'higress-mcp-discovery loop',
+    );
+  } else {
+    logger.warn(
+      `inactive until configured: ${resolved.error.message}. Add an "- id: higress-mcp-discovery" config override to the profile cordis.patch.yml; /higress-mcp status shows the template.`,
+    );
+  }
 
   // Optional human-facing control: /higress-mcp status|sync|reload [name].
   // `ctx.get` returns undefined (does not throw) when the service is absent, so
@@ -63,6 +75,14 @@ export function apply(ctx, rawConfig) {
         handler: async (invocation) => {
           const [action = 'status', ...rest] = String(invocation.rawInput ?? '').trim().split(/\s+/);
           try {
+            if (!ready) {
+              // status is the read-only entry point: render setup guidance as a
+              // successful panel; mutating actions stay errors until configured.
+              const text = `Higress MCP discovery is installed but not configured.\n\nProblem: ${resolved.error.message}\n\n${CONFIG_SETUP_GUIDANCE}`;
+              return action === 'status'
+                ? { kind: 'success', text }
+                : { kind: 'error', text };
+            }
             if (!manager) return { kind: 'error', text: 'Higress MCP discovery is still starting; try again in a moment.' };
             switch (action) {
               case 'status':
